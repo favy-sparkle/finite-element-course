@@ -16,19 +16,35 @@ def assemble(fs, f):
     the function space in which to solve and the right hand side
     function."""
 
-    raise NotImplementedError
-
-    # Create an appropriate (complete) quadrature rule.
+        # Create an appropriate (complete) quadrature rule.
+    Q = gauss_quadrature(fs.element.cell, 2 * fs.element.degree)
 
     # Tabulate the basis functions and their gradients at the quadrature points.
+    phi = fs.element.tabulate(Q.points)                   # (q, i)
+    grad_phi = fs.element.tabulate(Q.points, grad=True)   # (q, i, beta)
 
     # Create the left hand side matrix and right hand side vector.
-    # This creates a sparse matrix because creating a dense one may
-    # well run your machine out of memory!
     A = sp.lil_matrix((fs.node_count, fs.node_count))
     l = np.zeros(fs.node_count)
 
     # Now loop over all the cells and assemble A and l
+    for c in range(fs.mesh.entity_counts[-1]):
+        nodes = fs.cell_nodes[c, :]
+        J = fs.mesh.jacobian(c)
+        invJ = np.linalg.inv(J)
+        detJ = np.abs(np.linalg.det(J))
+
+        # Right-hand side, eq. (6.74)
+        f_q = phi @ f.values[nodes]
+        l[nodes] += phi.T @ (f_q * Q.weights) * detJ
+
+        # Gradients in physical space, eq. (6.78)
+        grad_x = np.einsum("ba,qib->qia", invJ, grad_phi)
+
+        # Local matrix, eq. (6.81)
+        m = (np.einsum("qia,qja,q->ij", grad_x, grad_x, Q.weights)
+             + np.einsum("qi,qj,q->ij", phi, phi, Q.weights)) * detJ
+        A[np.ix_(nodes, nodes)] += m
 
     return A, l
 
