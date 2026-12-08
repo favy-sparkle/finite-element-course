@@ -127,7 +127,8 @@ class Mesh(object):
         :result: The Jacobian for cell ``c``.
         """
 
-        raise NotImplementedError
+        vertex_coords = self.vertex_coords[self.cell_vertices[c, :], :]
+        return (vertex_coords[1:, :] - vertex_coords[0, :]).T
 
 
 class UnitIntervalMesh(Mesh):
