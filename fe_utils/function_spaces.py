@@ -3,6 +3,7 @@ from . import ReferenceTriangle, ReferenceInterval
 from .finite_elements import LagrangeElement, lagrange_points
 from matplotlib import pyplot as plt
 from matplotlib.tri import Triangulation
+from .quadrature import gauss_quadrature
 
 
 class FunctionSpace(object):
@@ -203,4 +204,13 @@ class Function(object):
 
         :result: The integral (a scalar)."""
 
-        raise NotImplementedError
+        fs = self.function_space
+        Q = gauss_quadrature(fs.element.cell, fs.element.degree)
+        phi = fs.element.tabulate(Q.points)
+
+        integral = 0.0
+        for c in range(fs.mesh.entity_counts[-1]):
+            detJ = np.abs(np.linalg.det(fs.mesh.jacobian(c)))
+            f_at_q = phi @ self.values[fs.cell_nodes[c, :]]
+            integral += np.dot(f_at_q, Q.weights) * detJ
+        return integral
