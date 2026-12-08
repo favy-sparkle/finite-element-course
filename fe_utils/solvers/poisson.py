@@ -17,7 +17,40 @@ def assemble(fs, f):
     the function space in which to solve and the right hand side
     function."""
 
-    raise NotImplementedError
+    # Create an appropriate (complete) quadrature rule.
+    Q = gauss_quadrature(fs.element.cell, 2 * fs.element.degree)
+
+    # Tabulate the basis functions and their gradients at the quadrature points.
+    phi = fs.element.tabulate(Q.points)
+    grad_phi = fs.element.tabulate(Q.points, grad=True)
+
+    # Create the left hand side matrix and right hand side vector.
+    A = sp.lil_matrix((fs.node_count, fs.node_count))
+    l = np.zeros(fs.node_count)
+
+    # Now loop over all the cells and assemble A and l
+    for c in range(fs.mesh.entity_counts[-1]):
+        nodes = fs.cell_nodes[c, :]
+        J = fs.mesh.jacobian(c)
+        invJ = np.linalg.inv(J)
+        detJ = np.abs(np.linalg.det(J))
+
+        # Right-hand side (same as Helmholtz)
+        f_q = phi @ f.values[nodes]
+        l[nodes] += phi.T @ (f_q * Q.weights) * detJ
+
+        # Matrix: gradient term only (no u*v term for Poisson)
+        grad_x = np.einsum("ba,qib->qia", invJ, grad_phi)
+        m = np.einsum("qia,qja,q->ij", grad_x, grad_x, Q.weights) * detJ
+        A[np.ix_(nodes, nodes)] += m
+
+    # Homogeneous Dirichlet conditions (Section 7.1)
+    boundary = boundary_nodes(fs)
+    l[boundary] = 0
+    A[boundary, :] = 0
+    A[boundary, boundary] = 1
+
+    return A, l
 
 
 def boundary_nodes(fs):
